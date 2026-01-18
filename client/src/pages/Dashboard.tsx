@@ -3,6 +3,7 @@ import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Play, Sparkles, TrendingUp, Music2, Disc3, Heart, X } from 'lucide-react';
 import { Sidebar } from '../components/Sidebar';
+import { useAuth } from '../hooks/useAuth';
 
 const API_URL = 'http://127.0.0.1:8501';
 
@@ -61,6 +62,7 @@ interface DashboardStats {
 }
 
 export function Dashboard() {
+    const { token, logout } = useAuth();
     const [stats, setStats] = useState<DashboardStats | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -68,10 +70,11 @@ export function Dashboard() {
 
     useEffect(() => {
         const fetchStats = async () => {
-            const token = localStorage.getItem('spotify_token');
             if (!token) {
-                setError('Not authenticated');
-                setLoading(false);
+                // If token is missing, we might be loading or unauthorized.
+                // useAuth handles the redirect if 401, but here just wait or set error.
+                // Actually, if !token, useAuth might still be loading.
+                // Let's rely on useAuth to handle auth state, here strictly fetch if token exists.
                 return;
             }
 
@@ -83,8 +86,7 @@ export function Dashboard() {
             } catch (err: any) {
                 console.error(err);
                 if (err.response?.status === 401) {
-                    localStorage.removeItem('spotify_token');
-                    window.location.href = `${API_URL}/login`;
+                    logout(); // Use useAuth logout which handles cleanup
                     return;
                 }
                 setError(err.message || 'Failed to load dashboard');
@@ -92,8 +94,9 @@ export function Dashboard() {
                 setLoading(false);
             }
         };
+
         fetchStats();
-    }, []);
+    }, [token, logout]);
 
     if (loading) {
         return (

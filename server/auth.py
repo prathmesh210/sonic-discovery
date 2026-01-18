@@ -25,7 +25,8 @@ class SpotifyAuthenticator:
             client_secret=self.client_secret,
             redirect_uri=self.redirect_uri,
             scope=self.scope,
-            cache_path=".spotify_cache"
+            cache_path=".spotify_cache",
+            show_dialog=True
         )
 
     def get_auth_url(self):

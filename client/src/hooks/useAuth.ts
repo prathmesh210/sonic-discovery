@@ -12,6 +12,7 @@ const API_URL = 'http://127.0.0.1:8501';
 
 export function useAuth() {
     const [user, setUser] = useState<User | null>(null);
+    const [token, setToken] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -25,15 +26,19 @@ export function useAuth() {
             if (urlToken) {
                 console.log('useAuth: Token found in URL, saving to localStorage');
                 localStorage.setItem('spotify_token', urlToken);
+                setToken(urlToken);
                 // Clear URL
                 window.history.replaceState({}, document.title, window.location.pathname);
             }
 
             if (!token) {
                 console.log('useAuth: No token found');
+                setToken(null);
                 setLoading(false);
                 return;
             }
+
+            setToken(token);
 
             try {
                 // Set Header for all requests
@@ -46,7 +51,9 @@ export function useAuth() {
             } catch (error: any) {
                 console.error("useAuth: Error validating token", error);
                 localStorage.removeItem('spotify_token'); // Clear invalid token
+                localStorage.removeItem('spotify_token'); // Clear invalid token
                 setUser(null);
+                setToken(null);
 
                 // If 401 (token expired), redirect to login
                 if (error.response?.status === 401) {
@@ -67,12 +74,14 @@ export function useAuth() {
     const logout = async () => {
         try {
             await axios.post(`${API_URL}/logout`);
+            localStorage.removeItem('spotify_token');
             setUser(null);
+            setToken(null);
             window.location.href = '/';
         } catch (e) {
             console.error("Logout failed", e);
         }
     };
 
-    return { user, loading, login, logout };
+    return { user, token, loading, login, logout };
 }

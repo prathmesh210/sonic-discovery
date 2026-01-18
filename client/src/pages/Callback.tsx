@@ -14,8 +14,15 @@ export function Callback() {
         if (code && !called.current) {
             called.current = true;
             axios.get(`${API_URL}/callback?code=${code}`, { withCredentials: true })
-                .then(() => {
-                    navigate('/dashboard');
+                .then(res => {
+                    const token = res.data.access_token;
+                    if (token) {
+                        localStorage.setItem('spotify_token', token);
+                        navigate('/dashboard');
+                    } else {
+                        console.error('No token in response');
+                        navigate('/');
+                    }
                 })
                 .catch(err => {
                     console.error(err);

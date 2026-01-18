@@ -30,7 +30,16 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def add_no_cache_header(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
 
 class LoginRequest(BaseModel):
     code: str
@@ -43,12 +52,18 @@ def get_authenticator():
         raise HTTPException(status_code=500, detail=str(e))
 
 def get_client(request: Request, auth: SpotifyAuthenticator = Depends(get_authenticator)):
-    token = request.cookies.get("spotify_token")
+    # Priority 1: Authorization Header
+    auth_header = request.headers.get("Authorization")
+    if auth_header and auth_header.startswith("Bearer "):
+        token = auth_header.split(" ")[1]
+
+    # Priority 2: Cookie (Fallback)
     if not token:
-        # Check header just in case
-        auth_header = request.headers.get("Authorization")
-        if auth_header and auth_header.startswith("Bearer "):
-            token = auth_header.split(" ")[1]
+        token = request.cookies.get("spotify_token")
+        if token:
+            print("Server: Using Cookie Token")
+    else:
+        print("Server: Using Header Token")
     
     if not token:
          raise HTTPException(status_code=401, detail="Not authenticated")
@@ -83,14 +98,14 @@ def callback(code: str, auth: SpotifyAuthenticator = Depends(get_authenticator))
         # Redirect to Frontend Dashboard (matching domain)
         response = RedirectResponse(url=f"http://localhost:5173/dashboard?token={access_token}")
         
-        # Set HttpOnly cookie - RELAXED FOR LOCALHOST DEBUGGING
+        # Set HttpOnly cookie as backup
         response.set_cookie(
             key="spotify_token", 
             value=access_token, 
             httponly=True, 
-            samesite="lax", # Strict might block redirect-based cookies
-            secure=False,   # Must be false for http://localhost
-            path="/"        # Ensure available everywhere
+            samesite="lax",
+            secure=False,
+            path="/"
         )
         return response
     except Exception as e:
@@ -98,7 +113,7 @@ def callback(code: str, auth: SpotifyAuthenticator = Depends(get_authenticator))
 
 @app.post("/logout")
 def logout(response: Response):
-    response.delete_cookie("spotify_token")
+    response.delete_cookie(key="spotify_token", path="/", httponly=True, samesite="lax", secure=False)
     return {"status": "logged_out"}
 
 @app.get("/me")
@@ -109,6 +124,12 @@ def get_profile(client: SpotifyClient = Depends(get_client)):
 
 @app.get("/dashboard/stats")
 def get_dashboard_stats(client: SpotifyClient = Depends(get_client)):
+    try:
+        current_user = client.sp.current_user()
+        print(f"DEBUG: Serving stats for user: {current_user['display_name']} ({current_user['id']})")
+    except Exception as e:
+        print(f"DEBUG: Failed to get current user: {e}")
+
     return {
         "top_genres": client.get_top_genres(5),
         "top_artists": client.get_top_artists(5),
